@@ -29,6 +29,7 @@
     <summary>Settings</summary>
     <label>Pinch sensitivity <span id="o_pinch"></span><input id="s_pinch" type="range" min="0" max="100"></label>
     <label>Pluck sensitivity <span id="o_pluck"></span><input id="s_pluck" type="range" min="0" max="100"></label>
+    <label>Camera brightness <span id="o_bright"></span><input id="s_bright" type="range" min="10" max="100"></label>
     <label>Volume <span id="o_vol"></span><input id="s_vol" type="range" min="0" max="100"></label>
     <label>Dab sensitivity <span id="o_dab"></span><input id="s_dab" type="range" min="0" max="100"></label>
     <label>Pose every N frames (higher = less lag) <span id="o_pose"></span><input id="s_pose" type="range" min="1" max="4" step="1"></label>
@@ -55,7 +56,7 @@ function resize() {
 addEventListener("resize", resize); resize();
 
 /* ---------- settings (saved in localStorage) ---------- */
-const DEFAULTS = { pinch: 43, pluck: 73, vol: 80, dab: 50, pose: 2 };
+const DEFAULTS = { pinch: 43, pluck: 73, vol: 80, dab: 50, pose: 2, bright: 75 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("airstrings") || "{}") };
 const pinchEnter = () => 0.12 + 0.3 * settings.pinch / 100;      // thumb-index gap / palm size
 const pinchExit = () => pinchEnter() + 0.15;
@@ -311,7 +312,8 @@ function frame(now) {
     const sc = Math.max(W / vw, H / vh);
     const dw = vw * sc, dh = vh * sc;
     ctx.save();
-    ctx.globalAlpha = 0.25;
+    ctx.globalAlpha = settings.bright / 100;
+    ctx.imageSmoothingQuality = "high";
     ctx.translate(W, 0); ctx.scale(-1, 1);
     ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
     ctx.restore();
@@ -404,7 +406,7 @@ async function start() {
   initAudio();
   msg.textContent = "Loading hand model…";
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
     video.srcObject = stream;
     await video.play();
     const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
