@@ -12,6 +12,11 @@
   button{background:#222;color:#eee;border:1px solid #555;padding:8px 14px;border-radius:6px;font-size:15px;cursor:pointer}
   #start{position:fixed;inset:0;margin:auto;width:200px;height:50px}
   #msg{opacity:.8}
+  details{margin-top:8px;background:rgba(0,0,0,.45);padding:6px 10px;border-radius:8px}
+  summary{cursor:pointer}
+  label{display:block;margin:8px 0 0;font-size:12px}
+  label span{float:right;opacity:.7}
+  input[type=range]{width:100%}
 </style>
 </head>
 <body>
@@ -20,6 +25,15 @@
 <div id="ui">
   <div id="msg">Pinch thumb + index on both hands to pull out a string. Release to leave it hanging. Swipe a fingertip through it to play. Longer string = lower note.</div>
   <p><button id="clear">Clear (C)</button></p>
+  <details>
+    <summary>Settings</summary>
+    <label>Pinch sensitivity <span id="o_pinch"></span><input id="s_pinch" type="range" min="0" max="100"></label>
+    <label>Pluck sensitivity <span id="o_pluck"></span><input id="s_pluck" type="range" min="0" max="100"></label>
+    <label>Volume <span id="o_vol"></span><input id="s_vol" type="range" min="0" max="100"></label>
+    <label>Dab sensitivity <span id="o_dab"></span><input id="s_dab" type="range" min="0" max="100"></label>
+    <label>Pose every N frames (higher = less lag) <span id="o_pose"></span><input id="s_pose" type="range" min="1" max="4" step="1"></label>
+    <p><button id="reset">Reset settings</button></p>
+  </details>
 </div>
 <button id="start">Start camera</button>
 
@@ -39,6 +53,24 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 addEventListener("resize", resize); resize();
+
+/* ---------- settings (saved in localStorage) ---------- */
+const DEFAULTS = { pinch: 43, pluck: 73, vol: 80, dab: 50, pose: 2 };
+const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("airstrings") || "{}") };
+const pinchEnter = () => 0.12 + 0.3 * settings.pinch / 100;      // thumb-index gap / palm size
+const pinchExit = () => pinchEnter() + 0.15;
+const pluckMinSpeed = () => 1.2 - 1.1 * settings.pluck / 100;    // screen heights per second
+const dabMinSpeed = () => 5 - 4 * settings.dab / 100;
+function applySettings() {
+  localStorage.setItem("airstrings", JSON.stringify(settings));
+  if (master) master.gain.value = settings.vol / 100;
+  detector.minSpeed = dabMinSpeed();
+  detector.halfMinSpeed = dabMinSpeed() * 2 / 3;
+  for (const k of Object.keys(DEFAULTS)) {
+    document.getElementById("s_" + (k === "vol" ? "vol" : k)).value = settings[k];
+    document.getElementById("o_" + k).textContent = k === "pose" ? settings[k] : settings[k] + "%";
+  }
+}
 
 /* ---------- music: 24 notes from a 5-note scale (C D Eb G Ab) ---------- */
 const SCALE = [0, 2, 3, 7, 8];
@@ -63,7 +95,7 @@ let actx, master;
 function initAudio() {
   actx = new (window.AudioContext || window.webkitAudioContext)();
   const comp = actx.createDynamicsCompressor();
-  master = actx.createGain(); master.gain.value = 0.8;
+  master = actx.createGain(); master.gain.value = settings.vol / 100;
   master.connect(comp); comp.connect(actx.destination);
 }
 function pluck(freq, vel) {
@@ -140,7 +172,7 @@ function processHands(result, now) {
   hands.forEach((hd, i) => {
     const was = pinchState[i];
     const ratio = hd.d / hd.palm;
-    hd.pinch = was ? ratio < 0.40 : ratio < 0.25; // hysteresis
+    hd.pinch = was ? ratio < pinchExit() : ratio < pinchEnter(); // hysteresis
     pinchState[i] = hd.pinch;
   });
   for (let i = hands.length; i < 2; i++) pinchState[i] = false;
@@ -167,10 +199,10 @@ function processHands(result, now) {
       seen.add(key);
       const cur = hd.pts[ti];
       const prev = prevTips.get(key);
-      if (prev && !hd.pinch && !creating) {
+      if (prev && !hd.pinch && !creating && now > dabbingUntil) {
         const dt = Math.max(1, now - prev.t) / 1000;
         const dist = Math.hypot(cur.x - prev.x, cur.y - prev.y);
-        if (dist > 1 && dist / dt / H > 0.4) {
+        if (dist > 1 && dist / dt / H > pluckMinSpeed()) {
           for (const s of strings) {
             if (now - s.lastHit > 200 && segHit(prev, cur, s.a, s.b)) {
               const speed = dist / dt / H; // screen heights per second
@@ -287,7 +319,7 @@ function frame(now) {
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     processHands(landmarker.detectForVideo(video, now), now);
-    if (poseLandmarker && (poseTick++ & 1) === 0) processPose(poseLandmarker.detectForVideo(video, now), now);
+    if (poseLandmarker && (poseTick++ % settings.pose) === 0) processPose(poseLandmarker.detectForVideo(video, now), now);
   }
   for (const s of strings) {
     s.amp *= 0.975; s.flash *= 0.95; s.phase += 1.3;
@@ -304,6 +336,7 @@ function frame(now) {
 
 /* ---------- HUSS (dab detector, ported from zoeRam1/husshuss) ---------- */
 const detector = new DabDetector(3.0, 2.0);
+let dabbingUntil = 0; // fingertips can't pluck strings while dabbing
 const hussBuffers = [];
 let hussCount = 0, hussBest = 0, slowUntil = 0;
 const pops = []; // {x,y,born,rot,size,color}
@@ -330,7 +363,9 @@ function processPose(result, now) {
     vis = lm.map(p => p.visibility ?? 1);
   }
   const ev = detector.update(pts, vis, now / 1000);
+  if (detector.poseSide !== null) dabbingUntil = now + 400;
   if (!ev) return;
+  dabbingUntil = now + 700;
   if (ev.kind === "slow") { slowUntil = now + 900; return; }
   hussCount++;
   hussBest = Math.max(hussBest, ev.speed);
@@ -397,6 +432,11 @@ async function start() {
   }
 }
 document.getElementById("start").onclick = start;
+for (const k of Object.keys(DEFAULTS)) {
+  document.getElementById("s_" + k).oninput = (e) => { settings[k] = +e.target.value; applySettings(); };
+}
+document.getElementById("reset").onclick = () => { Object.assign(settings, DEFAULTS); applySettings(); };
+applySettings();
 document.getElementById("clear").onclick = () => { strings.length = 0; };
 addEventListener("keydown", e => { if (e.key === "c" || e.key === "C") strings.length = 0; });
 requestAnimationFrame(frame);
