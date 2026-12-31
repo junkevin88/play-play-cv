@@ -5,38 +5,84 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Air Strings</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px system-ui,sans-serif;overflow:hidden}
+  :root{--glass:rgba(14,16,28,.55);--line:rgba(255,255,255,.14);--accent:#5ee0ff;--accent2:#c77dff}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#05060d;color:#e8ecf5;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
   canvas{position:fixed;inset:0;width:100%;height:100%}
   video{display:none}
-  #ui{position:fixed;left:12px;top:12px;max-width:340px;line-height:1.4;text-shadow:0 0 4px #000}
-  button{background:#222;color:#eee;border:1px solid #555;padding:8px 14px;border-radius:6px;font-size:15px;cursor:pointer}
-  #start{position:fixed;inset:0;margin:auto;width:200px;height:50px}
-  #msg{opacity:.8}
-  details{margin-top:8px;background:rgba(0,0,0,.45);padding:6px 10px;border-radius:8px}
-  summary{cursor:pointer}
-  label{display:block;margin:8px 0 0;font-size:12px}
-  label span{float:right;opacity:.7}
-  input[type=range]{width:100%}
+  .glass{background:var(--glass);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  button{font:inherit;color:#e8ecf5;background:rgba(255,255,255,.08);border:1px solid var(--line);padding:7px 14px;border-radius:999px;cursor:pointer;transition:background .15s,transform .1s}
+  button:hover{background:rgba(255,255,255,.16)}
+  button:active{transform:scale(.96)}
+
+  #bar{position:fixed;left:14px;top:14px;display:flex;gap:8px;align-items:center;z-index:5}
+  #status{padding:7px 14px;border-radius:999px;font-size:12px;display:none}
+  #status.on{display:block}
+  #status.err{color:#ff9a9a;border-color:rgba(255,120,120,.5)}
+
+  #panel{position:fixed;left:14px;top:60px;width:280px;padding:14px 16px 12px;z-index:5;display:none}
+  #panel.open{display:block}
+  #panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;font-weight:600}
+  label{display:block;margin:12px 0 0;font-size:12px;opacity:.9}
+  label span{float:right;opacity:.6;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;margin:6px 0 0;accent-color:var(--accent)}
+  #reset{margin-top:14px;width:100%}
+
+  #hint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);padding:12px 20px;display:none;text-align:center;z-index:4;transition:opacity .6s;max-width:92vw}
+  #hint.on{display:block}
+  #hint.gone{opacity:0;pointer-events:none}
+  #hint b{color:var(--accent)}
+
+  #intro{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;
+    background:radial-gradient(ellipse at 50% 30%,#1a1f4a 0%,#080a18 60%,#03040a 100%)}
+  #intro .card{max-width:440px;margin:20px;padding:32px 30px 26px;text-align:center}
+  #intro h1{margin:0 0 4px;font-size:34px;letter-spacing:-.02em;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  #intro p.sub{margin:0 0 22px;opacity:.65}
+  #intro ol{list-style:none;counter-reset:s;padding:0;margin:0 0 24px;text-align:left}
+  #intro li{counter-increment:s;position:relative;padding:8px 0 8px 40px}
+  #intro li::before{content:counter(s);position:absolute;left:0;top:7px;width:26px;height:26px;border-radius:50%;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:#05060d;font-weight:700;display:grid;place-items:center;font-size:13px}
+  #start{font-size:16px;font-weight:600;padding:12px 34px;color:#05060d;border:0;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 28px rgba(94,224,255,.45)}
+  #start:hover{background:linear-gradient(90deg,var(--accent),var(--accent2));filter:brightness(1.12)}
+  #intro small{display:block;margin-top:16px;opacity:.45;font-size:11px}
 </style>
 </head>
 <body>
 <video id="v" playsinline muted></video>
 <canvas id="c"></canvas>
-<div id="ui">
-  <div id="msg">Pinch thumb + index on both hands to pull out a string. Release to leave it hanging. Swipe a fingertip through it to play. Longer string = lower note.</div>
-  <p><button id="clear">Clear (C)</button></p>
-  <details>
-    <summary>Settings</summary>
-    <label>Pinch sensitivity <span id="o_pinch"></span><input id="s_pinch" type="range" min="0" max="100"></label>
-    <label>Pluck sensitivity <span id="o_pluck"></span><input id="s_pluck" type="range" min="0" max="100"></label>
-    <label>Camera brightness <span id="o_bright"></span><input id="s_bright" type="range" min="10" max="100"></label>
-    <label>Volume <span id="o_vol"></span><input id="s_vol" type="range" min="0" max="100"></label>
-    <label>Dab sensitivity <span id="o_dab"></span><input id="s_dab" type="range" min="0" max="100"></label>
-    <label>Pose every N frames (higher = less lag) <span id="o_pose"></span><input id="s_pose" type="range" min="1" max="4" step="1"></label>
-    <p><button id="reset">Reset settings</button></p>
-  </details>
+
+<div id="bar">
+  <button id="gear" title="Settings">⚙ Settings</button>
+  <button id="clear" title="Clear all strings (C)">Clear</button>
+  <div id="status" class="glass"></div>
 </div>
-<button id="start">Start camera</button>
+
+<div id="panel" class="glass">
+  <h3>Settings</h3>
+  <label>Pinch sensitivity <span id="o_pinch"></span><input id="s_pinch" type="range" min="0" max="100"></label>
+  <label>Pluck sensitivity <span id="o_pluck"></span><input id="s_pluck" type="range" min="0" max="100"></label>
+  <label>Camera brightness <span id="o_bright"></span><input id="s_bright" type="range" min="10" max="100"></label>
+  <label>Volume <span id="o_vol"></span><input id="s_vol" type="range" min="0" max="100"></label>
+  <label>Dab sensitivity <span id="o_dab"></span><input id="s_dab" type="range" min="0" max="100"></label>
+  <label>Pose every N frames <span id="o_pose"></span><input id="s_pose" type="range" min="1" max="4" step="1"></label>
+  <button id="reset">Reset to defaults</button>
+</div>
+
+<div id="hint" class="glass">Pinch with <b>both hands</b> and pull apart to make a string · let go to leave it · swipe a finger through it to play</div>
+
+<div id="intro">
+  <div class="card glass">
+    <h1>Air Strings</h1>
+    <p class="sub">Play light-saber strings with your bare hands.</p>
+    <ol>
+      <li>Pinch thumb and index on <b>both hands</b> and pull them apart.</li>
+      <li>Let go. The string stays in the air. <b>Longer = lower note.</b></li>
+      <li>Swipe a fingertip through it. <b>Faster = louder and brighter.</b></li>
+    </ol>
+    <button id="start">Start camera</button>
+    <small>Stand back so both hands are visible. Dab for a HUSS.</small>
+  </div>
+</div>
 
 <script type="module">
 import { HandLandmarker, PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
@@ -45,7 +91,9 @@ import { DabDetector } from "./dabs.js";
 const video = document.getElementById("v");
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
-const msg = document.getElementById("msg");
+const statusEl = document.getElementById("status");
+const hintEl = document.getElementById("hint");
+const msg = { set textContent(t) { statusEl.textContent = t; statusEl.classList.toggle("on", !!t); statusEl.classList.toggle("err", /^Error/.test(t)); } };
 let W = 0, H = 0;
 function resize() {
   const dpr = devicePixelRatio || 1;
@@ -289,9 +337,14 @@ function drawString(s, a, b, live, tNow) {
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();
   }
   ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = "rgba(255,255,255,.7)";
-  ctx.font = "12px system-ui";
-  ctx.fillText(notes[s.note].name, (a.x + b.x) / 2 + 10, (a.y + b.y) / 2 - 10);
+  const la = live ? 0.85 : Math.min(1, flash * 1.6);
+  if (la > 0.05) {
+    ctx.save();
+    ctx.globalAlpha = la; ctx.textAlign = "center"; ctx.font = "600 13px Inter,system-ui,sans-serif";
+    ctx.fillStyle = "#fff"; ctx.shadowColor = `hsl(${hue} 100% 60%)`; ctx.shadowBlur = 8;
+    ctx.fillText(notes[s.note].name, (a.x + b.x) / 2 + nx * 22, (a.y + b.y) / 2 + ny * 22);
+    ctx.restore();
+  }
 }
 
 function drawHands() {
@@ -330,6 +383,7 @@ function frame(now) {
   if (creating) {
     drawString({ note: noteForLength(stringLen(creating.a, creating.b)), amp: 0, phase: 0, hue: 50, flash: 0.3 }, creating.a, creating.b, true, now);
   }
+  if (strings.length && !hintEl.classList.contains("gone")) hintEl.classList.add("gone");
   drawSparks();
   drawHands();
   drawHuss(now);
@@ -392,17 +446,28 @@ function drawHuss(now) {
     ctx.fillStyle = p.color; ctx.fillText("HUSS", 0, 0);
     ctx.restore();
   }
-  ctx.save();
-  ctx.textAlign = "right"; ctx.font = "600 16px system-ui"; ctx.fillStyle = "#fff";
-  ctx.fillText(`HUSS ${hussCount}   best ${hussBest.toFixed(1)}`, W - 14, 26);
-  if (now < slowUntil) { ctx.textAlign = "center"; ctx.font = "700 28px system-ui"; ctx.fillStyle = "#ff786e"; ctx.fillText("too slow - snap it!", W / 2, 60); }
-  ctx.restore();
+  const pill = (text, cx, cy, fg, bg) => {
+    ctx.save();
+    ctx.font = "600 13px Inter,system-ui,sans-serif";
+    const w = ctx.measureText(text).width + 28, h = 30;
+    ctx.fillStyle = bg; ctx.strokeStyle = "rgba(255,255,255,.16)";
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 15); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy + 1);
+    ctx.restore();
+  };
+  if (hussCount > 0) {
+    const t = `HUSS ×${hussCount} · best ${hussBest.toFixed(1)}`;
+    ctx.font = "600 13px Inter,system-ui,sans-serif";
+    pill(t, W - 14 - (ctx.measureText(t).width + 28) / 2, 29, "#ffc83c", "rgba(14,16,28,.6)");
+  }
+  if (now < slowUntil) pill("too slow, snap it!", W / 2, 44, "#ff9a9a", "rgba(40,14,18,.7)");
 }
 
 /* ---------- boot ---------- */
 let landmarker = null, poseLandmarker = null, lastVideoTime = -1, poseTick = 0;
 async function start() {
-  document.getElementById("start").remove();
+  document.getElementById("intro").remove();
   initAudio();
   msg.textContent = "Loading hand model…";
   try {
@@ -427,7 +492,8 @@ async function start() {
     try { poseLandmarker = await PoseLandmarker.createFromOptions(fileset, popts("GPU")); }
     catch { poseLandmarker = await PoseLandmarker.createFromOptions(fileset, popts("CPU")); }
     await loadHuss();
-    msg.textContent = "Pinch thumb + index on both hands to pull out a string. Release to leave it hanging. Swipe a fingertip through it to play. Longer string = lower note. Stand back and dab for HUSS.";
+    msg.textContent = "";
+    hintEl.classList.add("on");
   } catch (e) {
     msg.textContent = "Error: " + e.message;
     console.error(e);
@@ -439,6 +505,7 @@ for (const k of Object.keys(DEFAULTS)) {
 }
 document.getElementById("reset").onclick = () => { Object.assign(settings, DEFAULTS); applySettings(); };
 applySettings();
+document.getElementById("gear").onclick = () => document.getElementById("panel").classList.toggle("open");
 document.getElementById("clear").onclick = () => { strings.length = 0; };
 addEventListener("keydown", e => { if (e.key === "c" || e.key === "C") strings.length = 0; });
 requestAnimationFrame(frame);
